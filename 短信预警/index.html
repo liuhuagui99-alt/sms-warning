@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+  <title>👮 警务情报 · 朴素贝叶斯预警</title>
+  <!-- MathJax 配置 & 加载 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']]
+      },
+      svg: {
+        fontCache: 'global'
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #e9edf2;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    .card {
+      max-width: 540px;
+      width: 100%;
+      background: #ffffff;
+      border-radius: 36px;
+      box-shadow: 0 20px 40px -12px rgba(0,20,60,0.25);
+      padding: 24px 20px 28px;
+      border: 1px solid #d0d9e8;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 2px;
+    }
+    .header h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: #0b1e3a;
+      letter-spacing: 0.5px;
+    }
+    .badge-police {
+      background: #1a3a6b;
+      color: white;
+      font-size: 11px;
+      padding: 2px 12px;
+      border-radius: 30px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      margin-left: 6px;
+    }
+    .subhead {
+      color: #2c3e66;
+      font-size: 14px;
+      margin-bottom: 18px;
+      border-left: 4px solid #1a3a6b;
+      padding-left: 12px;
+      background: #f0f4fc;
+      border-radius: 4px;
+      line-height: 1.5;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .subhead span:last-child {
+      font-size: 12px;
+      color: #1a3a6b;
+      background: #dce5f5;
+      padding: 2px 12px;
+      border-radius: 30px;
+    }
+    .case-selector {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .case-btn {
+      flex: 1;
+      min-width: 70px;
+      padding: 8px 6px;
+      border-radius: 30px;
+      border: 1.5px solid #c8d2e3;
+      background: white;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e3a6b;
+      cursor: pointer;
+      transition: 0.2s;
+      text-align: center;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+    }
+    .case-btn.active {
+      background: #0b1e3a;
+      color: white;
+      border-color: #0b1e3a;
+      box-shadow: 0 4px 10px rgba(11,30,58,0.25);
+    }
+    .case-btn:active { transform: scale(0.96); }
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      padding: 14px 16px;
+      font-size: 15px;
+      border-radius: 20px;
+      border: 1.5px solid #d0d9e8;
+      background: #fafcff;
+      resize: vertical;
+      transition: 0.2s;
+      font-family: inherit;
+      line-height: 1.6;
+      color: #0b1e3a;
+      margin-bottom: 14px;
+    }
+    textarea:focus { outline: none; border-color: #1a3a6b; box-shadow: 0 0 0 4px rgba(26,58,107,0.10); }
+    .action-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .btn-primary {
+      flex: 2;
+      min-width: 120px;
+      background: #0b1e3a;
+      border: none;
+      color: white;
+      padding: 14px 18px;
+      border-radius: 40px;
+      font-weight: 600;
+      font-size: 16px;
+      cursor: pointer;
+      transition: 0.2s;
+      box-shadow: 0 4px 12px rgba(11,30,58,0.25);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-primary:active { transform: scale(0.96); background: #1a3a6b; }
+    .btn-secondary {
+      flex: 1;
+      min-width: 80px;
+      background: #eef2f9;
+      border: 1px solid #c8d2e3;
+      color: #1e3a6b;
+      padding: 14px 12px;
+      border-radius: 40px;
+      font-weight: 500;
+      font-size: 15px;
+      cursor: pointer;
+      transition: 0.2s;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-secondary:active { background: #dce5f5; }
+    .result-box {
+      background: #f6f9ff;
+      border-radius: 24px;
+      padding: 18px 16px;
+      border: 1px solid #d0d9e8;
+      transition: 0.3s;
+    }
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .risk-badge {
+      padding: 6px 16px;
+      border-radius: 40px;
+      font-weight: 700;
+      font-size: 15px;
+      background: #d0d9e8;
+      color: #1e3a6b;
+      letter-spacing: 0.3px;
+    }
+    .risk-badge.high { background: #c92a2a; color: white; }
+    .risk-badge.medium { background: #e67700; color: white; }
+    .risk-badge.low { background: #1e7e34; color: white; }
+    .confidence { font-size: 14px; color: #1e3a6b; }
+    .detail-list { margin: 10px 0 6px; list-style: none; }
+    .detail-list li {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px dashed #d0d9e8;
+      font-size: 14px;
+      color: #0b1e3a;
+    }
+    .detail-list li:last-child { border-bottom: none; }
+    .keyword-highlight {
+      background: #e9eff8;
+      padding: 10px 12px;
+      border-radius: 16px;
+      margin: 8px 0 6px;
+      font-size: 14px;
+      color: #0b1e3a;
+      border-left: 3px solid #1a3a6b;
+    }
+    .keyword-highlight strong {
+      color: #b22222;
+      background: #fce8e8;
+      padding: 2px 10px;
+      border-radius: 20px;
+      font-weight: 700;
+    }
+    .knowledge-box {
+      background: #eef4fc;
+      border-radius: 20px;
+      padding: 16px 16px 12px;
+      margin-top: 16px;
+      border-left: 4px solid #1a3a6b;
+      box-shadow: inset 0 0 0 1px rgba(26,58,107,0.08);
+    }
+    .knowledge-box h3 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 16px;
+      color: #0b1e3a;
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+    /* MathJax 渲染的公式样式 */
+    .knowledge-box .formula-block {
+      background: #ffffffd0;
+      padding: 12px 12px;
+      border-radius: 14px;
+      margin: 8px 0 12px;
+      border: 1px solid #bccbe0;
+      text-align: center;
+      overflow-x: auto;
+    }
+    .knowledge-box .step-list {
+      font-size: 14px;
+      color: #0b1e3a;
+      line-height: 1.8;
+      padding-left: 18px;
+      margin: 6px 0 4px;
+    }
+    .knowledge-box .step-list li { margin-bottom: 4px; }
+    .knowledge-box .highlight-math {
+      background: #dce5f5;
+      padding: 0 6px;
+      border-radius: 8px;
+      font-weight: 600;
+      color: #0b1e3a;
+    }
+    .footnote {
+      color: #6a7e9e;
+      font-size: 12px;
+      text-align: center;
+      margin-top: 18px;
+      border-top: 1px solid #d0d9e8;
+      padding-top: 14px;
+    }
+    .toast {
+      visibility: hidden;
+      min-width: 200px;
+      background: #0b1e3a;
+      color: #fff;
+      text-align: center;
+      border-radius: 40px;
+      padding: 10px 18px;
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 14px;
+      opacity: 0;
+      transition: opacity 0.3s;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+      z-index: 999;
+    }
+    .toast.show { visibility: visible; opacity: 1; }
+    .tag {
+      display: inline-block;
+      background: #dce5f5;
+      color: #0b1e3a;
+      padding: 2px 10px;
+      border-radius: 40px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .evidence-tag {
+      font-size: 12px;
+      color: #1a3a6b;
+      background: #e0e8f5;
+      padding: 2px 10px;
+      border-radius: 30px;
+      font-weight: 500;
+    }
+    /* 保证 MathJax 输出的 SVG 不溢出 */
+    .knowledge-box svg {
+      max-width: 100% !important;
+      height: auto !important;
+    }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <div class="header">
+    <h1>🛡️ 警务情报·预警</h1>
+    <span class="badge-police">朴素贝叶斯 · 刑侦版</span>
+  </div>
+  <div class="subhead">
+    <span>📋 粘贴情报 / 短信 · 自动研判风险</span>
+    <span>证据链 · 特征词贡献</span>
+  </div>
+
+  <!-- 案件类型 -->
+  <div class="case-selector" id="caseSelector">
+    <button class="case-btn active" data-case="fraud">📞 电信诈骗</button>
+    <button class="case-btn" data-case="rumor">📢 网络谣言</button>
+    <button class="case-btn" data-case="marketing">📦 违规营销</button>
+    <button class="case-btn" data-case="normal">✅ 普通情报</button>
+  </div>
+
+  <textarea id="smsInput" placeholder="粘贴待研判的短信/情报内容…">您好，您的银行卡涉嫌洗钱，请立即将资金转入安全账户。</textarea>
+
+  <div class="action-row">
+    <button class="btn-primary" id="predictBtn">🔍 研判 & 证据分析</button>
+    <button class="btn-secondary" id="clearBtn">✕ 清空</button>
+  </div>
+
+  <div class="result-box" id="resultBox">
+    <div class="result-header">
+      <span style="font-weight:600; color:#0b1e3a;">📊 风险研判</span>
+      <span class="risk-badge" id="riskBadge">待分析</span>
+    </div>
+    <div style="display:flex; justify-content:space-between; font-size:14px; color:#1e3a6b; margin-bottom:6px;">
+      <span>涉案概率 <span class="tag">后验</span></span>
+      <span id="confidenceDisplay">--</span>
+    </div>
+    <div style="width:100%; height:8px; background:#d0d9e8; border-radius:20px; overflow:hidden; margin:4px 0 10px;">
+      <div id="progressBar" style="width:0%; height:100%; background:#6a7e9e; border-radius:20px; transition:width 0.3s;"></div>
+    </div>
+    <div id="detailContainer"><div style="color:#6a7e9e; font-size:14px; text-align:center; padding:6px 0;">输入情报后点击研判</div></div>
+
+    <div class="knowledge-box" id="knowledgeBox">
+      <h3>📐 贝叶斯证据链 · 公式推导</h3>
+      <div id="knowledgeContent"><div style="color:#2c3e66; font-size:14px;">研判后将展示 LaTeX 公式与数值计算</div></div>
+    </div>
+  </div>
+  <div class="footnote">基于朴素贝叶斯 · 警务情报模拟 · 融合《概率论与数理统计》</div>
+</div>
+
+<div id="toast" class="toast">👮 操作完成</div>
+
+<script>
+  (function() {
+    // ---------- 警务化词库 (案件类型) ----------
+    const CASE_LEXICON = {
+      fraud: {
+        name: '电信诈骗',
+        priorWarn: 0.15,
+        words: {
+          '涉嫌': [0.88, 0.005], '安全账户': [0.92, 0.001], '转入': [0.78, 0.08],
+          '验证码': [0.72, 0.30], '转账': [0.82, 0.05], '洗钱': [0.95, 0.001],
+          '冻结': [0.80, 0.02], '公安局': [0.85, 0.01], '检察院': [0.82, 0.005],
+          '法院': [0.62, 0.02], '涉嫌犯罪': [0.93, 0.001], '安全风险': [0.70, 0.04],
+          '点击链接': [0.75, 0.12], '银行卡': [0.55, 0.18], '密码': [0.65, 0.10],
+          '客服': [0.30, 0.45], '您好': [0.12, 0.65], '谢谢': [0.06, 0.50],
+          '收到': [0.15, 0.60], '回复': [0.20, 0.40], '逾期': [0.72, 0.02],
+        }
+      },
+      rumor: {
+        name: '网络谣言',
+        priorWarn: 0.12,
+        words: {
+          '紧急通知': [0.85, 0.01], '扩散': [0.80, 0.05], '速看': [0.78, 0.08],
+          '马上删除': [0.82, 0.02], '真相': [0.70, 0.15], '惊天': [0.75, 0.03],
+          '曝光': [0.72, 0.10], '内部消息': [0.88, 0.01], '官方辟谣': [0.65, 0.20],
+          '千万别': [0.68, 0.12], '转发': [0.60, 0.25], '震惊': [0.80, 0.05],
+          '出事了': [0.76, 0.08], '最新': [0.50, 0.35], '通知': [0.45, 0.30],
+          '朋友': [0.30, 0.55], '家人': [0.25, 0.50], '警惕': [0.70, 0.15],
+          '骗局': [0.85, 0.02], '央视': [0.40, 0.30], '人民日报': [0.35, 0.40],
+        }
+      },
+      marketing: {
+        name: '违规营销',
+        priorWarn: 0.13,
+        words: {
+          '优惠': [0.80, 0.20], '限时': [0.78, 0.18], '折扣': [0.75, 0.22],
+          '免费': [0.70, 0.30], '抢购': [0.82, 0.12], '秒杀': [0.80, 0.10],
+          '红包': [0.72, 0.25], '福利': [0.68, 0.28], 'VIP': [0.60, 0.35],
+          '会员': [0.55, 0.40], '积分': [0.50, 0.45], '兑换': [0.55, 0.40],
+          '抽奖': [0.78, 0.15], '中奖': [0.80, 0.10], '点击': [0.65, 0.30],
+          '链接': [0.60, 0.35], '下载': [0.55, 0.40], '注册': [0.50, 0.45],
+          '赠送': [0.70, 0.20], '名额': [0.65, 0.25], '最后一天': [0.82, 0.08],
+        }
+      },
+      normal: {
+        name: '普通情报',
+        priorWarn: 0.04,
+        words: {
+          '您好': [0.10, 0.70], '请问': [0.08, 0.60], '谢谢': [0.05, 0.55],
+          '收到': [0.12, 0.65], '回复': [0.15, 0.45], '好的': [0.05, 0.75],
+          '明天': [0.08, 0.60], '今天': [0.10, 0.55], '时间': [0.12, 0.50],
+          '地点': [0.10, 0.48], '会议': [0.15, 0.45], '报告': [0.18, 0.42],
+          '文件': [0.15, 0.40], '邮件': [0.12, 0.45], '电话': [0.20, 0.50],
+          '联系': [0.22, 0.48], '方便': [0.10, 0.55], '安排': [0.12, 0.50],
+          '确认': [0.18, 0.45], '通知': [0.25, 0.40], '提醒': [0.20, 0.42],
+        }
+      }
+    };
+
+    let currentCase = 'fraud';
+
+    // DOM
+    const smsInput = document.getElementById('smsInput');
+    const predictBtn = document.getElementById('predictBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const riskBadge = document.getElementById('riskBadge');
+    const confidenceDisplay = document.getElementById('confidenceDisplay');
+    const progressBar = document.getElementById('progressBar');
+    const detailContainer = document.getElementById('detailContainer');
+    const knowledgeContent = document.getElementById('knowledgeContent');
+    const toast = document.getElementById('toast');
+    const caseBtns = document.querySelectorAll('.case-btn');
+
+    // 案件切换
+    caseBtns.forEach(btn => {
+      btn.addEventListener('click', function() {
+        caseBtns.forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        currentCase = this.dataset.case;
+        const examples = {
+          fraud: '您好，您的银行卡涉嫌洗钱，请立即将资金转入安全账户。',
+          rumor: '紧急通知：今天下午全市将停水，速看！马上删除，内部消息！',
+          marketing: '限时优惠！VIP会员免费领取，最后一天，点击链接抢购。',
+          normal: '您好，明天下午3点会议室开会，请确认收到回复。'
+        };
+        smsInput.value = examples[currentCase] || '';
+        renderResult(smsInput.value);
+        showToast(`已切换至「${CASE_LEXICON[currentCase].name}」案件类型`);
+      });
+    });
+
+    function tokenize(text) {
+      if (!text) return [];
+      const cleaned = text.replace(/[，,、。.！!？?；;：:"“”‘’\n\r\t]/g, ' ');
+      return cleaned.split(/\s+/).filter(w => w.length > 0);
+    }
+
+    function predictWithDetails(text, caseKey) {
+      const caseData = CASE_LEXICON[caseKey] || CASE_LEXICON.fraud;
+      const lexicon = caseData.words;
+      const priorWarn = caseData.priorWarn;
+      const priorNormal = 1 - priorWarn;
+
+      const tokens = tokenize(text);
+      if (tokens.length === 0) {
+        return { probability: 0, level: 'unknown', details: [], keywords: [], logOdds: 0, priorInfo: null, likelihoods: [], caseName: caseData.name };
+      }
+
+      let logOdds = Math.log(priorWarn / priorNormal);
+      const detailItems = [];
+      const likelihoods = [];
+
+      tokens.forEach(token => {
+        let found = false;
+        for (const [word, probs] of Object.entries(lexicon)) {
+          if (token.includes(word) || word.includes(token)) {
+            const [pWarn, pNormal] = probs;
+            const ratio = (pWarn + 1e-9) / (pNormal + 1e-9);
+            const contribution = Math.log(ratio);
+            logOdds += contribution;
+            detailItems.push({ word, pWarn, pNormal, contribution });
+            likelihoods.push({ word, pWarn, pNormal, ratio });
+            found = true;
+            break;
+          }
+        }
+      });
+
+      const probWarn = 1 / (1 + Math.exp(-logOdds));
+      let level = 'low';
+      if (probWarn >= 0.70) level = 'high';
+      else if (probWarn >= 0.40) level = 'medium';
+
+      const unique = [];
+      const seen = new Set();
+      for (const item of detailItems) {
+        if (!seen.has(item.word)) {
+          seen.add(item.word);
+          unique.push(item);
+        }
+      }
+      const sorted = unique.sort((a, b) => b.contribution - a.contribution);
+      const topDetails = sorted.slice(0, 5);
+
+      return {
+        probability: probWarn,
+        level: level,
+        details: topDetails,
+        keywords: Array.from(seen),
+        logOdds: logOdds,
+        priorInfo: { P_W: priorWarn, P_N: priorNormal },
+        likelihoods: likelihoods.slice(0, 5),
+        caseName: caseData.name,
+      };
+    }
+
+    // 触发 MathJax 重新渲染
+    function renderMath() {
+      if (window.MathJax && MathJax.typesetPromise) {
+        MathJax.typesetPromise().catch(() => {});
+      }
+    }
+
+    function renderResult(text) {
+      if (!text || text.trim() === '') {
+        riskBadge.textContent = '空情报';
+        riskBadge.className = 'risk-badge';
+        confidenceDisplay.textContent = '--';
+        progressBar.style.width = '0%';
+        progressBar.style.background = '#6a7e9e';
+        detailContainer.innerHTML = `<div style="color:#6a7e9e; font-size:14px; text-align:center; padding:6px 0;">请输入待研判情报</div>`;
+        knowledgeContent.innerHTML = `<div style="color:#2c3e66; font-size:14px;">研判后将展示 LaTeX 公式与数值计算</div>`;
+        return;
+      }
+
+      const result = predictWithDetails(text, currentCase);
+      const prob = result.probability;
+      const level = result.level;
+      const details = result.details;
+      const prior = result.priorInfo;
+
+      riskBadge.textContent = level === 'high' ? `🔴 高危${result.caseName}` : level === 'medium' ? `🟠 中危${result.caseName}` : `🟢 低危${result.caseName}`;
+      riskBadge.className = `risk-badge ${level}`;
+
+      const percent = (prob * 100).toFixed(1);
+      confidenceDisplay.textContent = `${percent}%`;
+      const barWidth = Math.min(prob * 100, 100);
+      progressBar.style.width = `${barWidth}%`;
+      progressBar.style.background = level === 'high' ? '#c92a2a' : level === 'medium' ? '#e67700' : '#1e7e34';
+
+      let html = '';
+      if (details.length === 0) {
+        html = `<div style="color:#6a7e9e; font-size:14px; text-align:center; padding:6px 0;">未提取到有效证据特征词</div>`;
+      } else {
+        html += `<div class="keyword-highlight">🔑 关键证据词：${details.map(d => `<strong>${d.word}</strong>`).join(' ')}</div>`;
+        html += `<ul class="detail-list">`;
+        details.forEach(d => {
+          const contrib = d.contribution > 0 ? `+${d.contribution.toFixed(2)}` : d.contribution.toFixed(2);
+          const color = d.contribution > 0 ? '#b22222' : '#1e7e34';
+          html += `<li><span>“${d.word}”</span> <span style="color:${color}; font-weight:600;">证据贡献 ${contrib}</span></li>`;
+        });
+        html += `</ul>`;
+        html += `<div style="font-size:12px; color:#2c3e66; margin-top:4px;">* 证据贡献 > 0 提升涉案概率</div>`;
+      }
+      detailContainer.innerHTML = html;
+
+      // ---------- 知识卡片：LaTeX 公式 ----------
+      let khtml = '';
+      khtml += `<div style="font-size:14px; margin-bottom:4px; color:#0b1e3a; font-weight:600;">贝叶斯定理（证据链）</div>`;
+
+      // 贝叶斯公式 (display math)
+      khtml += `<div class="formula-block">`;
+      khtml += `$$P(\\text{涉案} \\mid \\text{情报}) = \\frac{P(\\text{情报} \\mid \\text{涉案}) \\cdot P(\\text{涉案})}{P(\\text{情报})}$$`;
+      khtml += `</div>`;
+
+      khtml += `<ul class="step-list">`;
+      khtml += `<li><span class="highlight-math">先验涉案率</span> $P(\\text{涉案}) = ${prior.P_W}$ （历史「${result.caseName}」比例）</li>`;
+      khtml += `<li><span class="highlight-math">似然</span> $P(\\text{情报} \\mid \\text{涉案}) \\approx \\prod_{i} P(w_i \\mid \\text{涉案})$ （朴素独立假设）</li>`;
+      
+      if (result.likelihoods.length > 0) {
+        const likeStr = result.likelihoods.map(l => `“${l.word}” = ${(l.ratio).toFixed(2)}`).join(' , ');
+        khtml += `<li><span class="highlight-math">似然比</span> $\\frac{P(\\text{情报} \\mid \\text{涉案})}{P(\\text{情报} \\mid \\text{非涉案})}$ 示例：${likeStr}</li>`;
+      }
+      
+      khtml += `<li><span class="highlight-math">后验涉案概率</span> $P(\\text{涉案} \\mid \\text{情报}) = ${(prob * 100).toFixed(1)}\\text{%}$</li>`;
+      khtml += `<li style="color:#2c3e66; font-size:13px; margin-top:6px;">📘 <strong>全概率</strong>与<strong>独立性</strong>：各证据词在给定类别下独立，联合概率分解为边缘概率乘积。</li>`;
+      khtml += `</ul>`;
+
+      // 对数似然比累加
+      khtml += `<div style="background:#ffffffb0; border-radius:12px; padding:8px 12px; margin-top:6px; font-size:13px; color:#0b1e3a; border:1px solid #bccbe0;">`;
+      khtml += `💡 对数似然比累加： $\\log\\left(\\frac{P(\\text{涉案} \\mid \\text{情报})}{P(\\text{非涉案} \\mid \\text{情报})}\\right) = \\log\\left(\\frac{P(\\text{涉案})}{P(\\text{非涉案})}\\right) + \\sum_i \\log\\left(\\frac{P(w_i \\mid \\text{涉案})}{P(w_i \\mid \\text{非涉案})}\\right)$`;
+      khtml += `<br><span style="color:#1a3a6b;">当前 $\\log(\\text{后验比}) = ${result.logOdds.toFixed(2)}$</span>`;
+      khtml += `</div>`;
+
+      knowledgeContent.innerHTML = khtml;
+
+      // 渲染 LaTeX
+      renderMath();
+    }
+
+    function showToast(msg) {
+      toast.textContent = msg || '👮 操作完成';
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+
+    predictBtn.addEventListener('click', function() { renderResult(smsInput.value); });
+    clearBtn.addEventListener('click', function() { smsInput.value = ''; renderResult(''); showToast('🧹 已清空情报'); });
+
+    window.addEventListener('load', function() {
+      const initText = smsInput.value;
+      if (initText.trim().length > 0) renderResult(initText);
+      else renderResult('');
+    });
+
+    smsInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); predictBtn.click(); }
+    });
+    smsInput.addEventListener('input', function() {
+      this.style.height = 'auto';
+      this.style.height = Math.min(this.scrollHeight, 260) + 'px';
+    });
+  })();
+</script>
+</body>
+</html>
